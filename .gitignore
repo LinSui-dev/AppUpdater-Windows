@@ -1,0 +1,8 @@
+**/bin/
+**/obj/
+.vs/
+*.user
+.agents/
+artifacts/
+*.log
+*.png.tmp
