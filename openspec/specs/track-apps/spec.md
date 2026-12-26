@@ -1,7 +1,9 @@
 # track-apps Specification
 
 ## Purpose
-TBD - created by archiving change track-apps. Update Purpose after archive.
+将用户确认的可执行文件绑定到 WinGet 软件包，比较可识别的本机与软件源版本。
+
+在 Windows 桌面环境下，仅针对用户授权添加的程序提供检查结果，保留用户对实际更新操作的决定权。
 
 ## Requirements
 
