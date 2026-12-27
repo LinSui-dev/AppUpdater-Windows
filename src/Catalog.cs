@@ -41,11 +41,25 @@ public record Candidate(string File, string Name, string? Id)
     public string Detail { get; init; } = "";
     public Entry? Match { get; init; }
     public string Latest { get; init; } = "";
-    public string Label => Id == null ? Name : $"{Name}   ·   {Id}";
+    public string Label => Id == Catalog.WeGameId ? "WeGame   ·   腾讯客户端" : Id == null ? Name : $"{Name}   ·   {Id}";
 }
 
 public static class Catalog
 {
+    public const string WeGameId = "local:Tencent.WeGame";
+
+    public static bool IsWeGame(string file)
+    {
+        if (!Path.GetFileName(file).Equals("wegame.exe", StringComparison.OrdinalIgnoreCase)) return false;
+        try
+        {
+            var info = FileVersionInfo.GetVersionInfo(file);
+            return string.Equals(info.ProductName?.Trim(), "WeGame", StringComparison.OrdinalIgnoreCase)
+                && string.Equals(info.CompanyName?.Trim(), "Tencent", StringComparison.OrdinalIgnoreCase);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception) { return false; }
+    }
+
     public static string? Tool => new[]{
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),@"Microsoft\WindowsApps\winget.exe"),
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),"WinGet","winget.exe")
@@ -88,6 +102,7 @@ public static class Catalog
     };
 
     public static string DisplayName(string id, string fallback) =>
+        id == WeGameId ? "WeGame" :
         id.Equals("Tencent.QQ", StringComparison.OrdinalIgnoreCase) ? "QQ" :
         Products.Values.FirstOrDefault(x => x.Id.Equals(id, StringComparison.OrdinalIgnoreCase)).Name ?? fallback;
 
@@ -169,7 +184,7 @@ public static class Catalog
             token.ThrowIfCancellationRequested();
             var stem = Path.GetFileNameWithoutExtension(file);
             if (Auxiliary(stem)) continue;
-            var id = Known(file, "");
+            var id = IsWeGame(file) ? WeGameId : Known(file, "");
             if (stem.Equals("qq", StringComparison.OrdinalIgnoreCase) || stem.Equals("wechat", StringComparison.OrdinalIgnoreCase)) id = Known(file, Local(file));
             installed.TryGetValue(file, out var registered);
             string? name = registered;
@@ -230,7 +245,7 @@ public static class Catalog
     }
 
     public static bool CanOffer(string id, string local, string latest) =>
-        !id.StartsWith("Tencent.WeChat", StringComparison.OrdinalIgnoreCase) && Compare(local, latest) < 0;
+        id != WeGameId && !id.StartsWith("Tencent.WeChat", StringComparison.OrdinalIgnoreCase) && Compare(local, latest) < 0;
 
     static long[]? Parts(string version)
     {
@@ -280,6 +295,11 @@ public static class Catalog
 
     public static async Task<(Entry App, string Latest)> Resolve(string file, string? id = null, string? candidateName = null)
     {
+        if (id == WeGameId || Path.GetFileName(file).Equals("wegame.exe", StringComparison.OrdinalIgnoreCase))
+        {
+            if (!IsWeGame(file)) throw new InvalidDataException("未能核实腾讯 WeGame 产品信息");
+            return (new Entry(file, WeGameId, "WeGame"), string.Empty);
+        }
         if (id is null or "Tencent.QQ" or "Tencent.QQ.NT")
             id = Known(file, Local(file)) ?? id;
         if (id == "Valve.Steam")

@@ -1,6 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <Version>0.2.1</Version>
+    <Version>0.2.2</Version>
+    <ApplicationIcon>Assets\AppUpdater.ico</ApplicationIcon>
     <OutputType>WinExe</OutputType>
     <TargetFramework>net10.0-windows</TargetFramework>
     <UseWPF>true</UseWPF>
@@ -8,4 +9,8 @@
     <Nullable>enable</Nullable>
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
   </PropertyGroup>
+  <ItemGroup>
+    <Resource Include="Assets/AppUpdater.ico"/>
+    <Resource Include="Assets/AppUpdater.png"/>
+  </ItemGroup>
 </Project>

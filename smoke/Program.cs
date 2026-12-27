@@ -10,10 +10,11 @@ using System.Reflection;
 class Smoke
 {
     [STAThread]
-    static void Main()
+    static void Main(string[] args)
     {
         var app = new Application();
         var w = new MainWindow();
+        if (w.WindowState != WindowState.Maximized || w.Icon == null) throw new Exception("默认窗口或图标异常");
         var flags = BindingFlags.DeclaredOnly | BindingFlags.Instance | BindingFlags.NonPublic;
         var prefs = (Preferences)typeof(MainWindow).GetField("prefs", flags).GetValue(w);
         prefs.Apps.Clear();
@@ -33,14 +34,16 @@ class Smoke
             png.Save(file);
         }
         prefs.Theme = "浅色"; Call("Paint"); Call("Render"); Snapshot("empty");
-        var a = new Entry(Environment.ProcessPath, "test.one", "测试软件");
+        var a = new Entry(args.Length==1?args[0]:Environment.ProcessPath, Catalog.WeGameId, "WeGame");
         var b = new Entry(Environment.ProcessPath, "test.two", "示例应用");
         prefs.Apps.Add(a); prefs.Apps.Add(b);
-        Call("Evaluate", a, "1.0"); Call("Evaluate", b, "2.0");
+        Call("Evaluate", a, ""); Call("Evaluate", b, "2.0");
         prefs.Theme = "深色"; Call("Paint"); Call("Render");
         var rows = (StackPanel)w.FindName("Rows");
-        if (rows.Children.Count != 2 || ((TextBlock)((StackPanel)((DockPanel)rows.Children[0]).Children[^1]).Children[0]).Text != b.Name)
+        if (rows.Children.Count != 3 || ((TextBlock)((StackPanel)((DockPanel)rows.Children[0]).Children[^1]).Children[0]).Text != b.Name)
             throw new Exception("排序错误");
+        if (args.Length==1 && ((Button)((DockPanel)rows.Children[2]).Children[1]).Content.ToString()!="打开 WeGame")
+            throw new Exception("缺少 WeGame 检查入口");
         Snapshot("list");
         Call("Toggle", w, new RoutedEventArgs()); Snapshot("settings");
         var themes = (StackPanel)w.FindName("Themes");
@@ -72,6 +75,38 @@ class Smoke
         var invalid = new Selection(w, [failed], true);
         if (((Button)invalid.FindName("Accept")).IsEnabled) throw new Exception("失败项可提交");
         invalid.Close();
+        ScrollViewer FindScroll(DependencyObject o)
+        {
+            if (o is ScrollViewer v) return v;
+            for (int i = 0; i < VisualTreeHelper.GetChildrenCount(o); i++)
+            {
+                var child = FindScroll(VisualTreeHelper.GetChild(o, i));
+                if (child != null) return child;
+            }
+            return null;
+        }
+        void Wheel(ScrollViewer viewer, double expected)
+        {
+            var args = new System.Windows.Input.MouseWheelEventArgs(System.Windows.Input.Mouse.PrimaryDevice, 0, -120)
+            {
+                RoutedEvent = UIElement.PreviewMouseWheelEvent,
+                Source = viewer
+            };
+            viewer.RaiseEvent(args); viewer.UpdateLayout();
+            if (Math.Abs(viewer.VerticalOffset - expected) > 0.1) throw new Exception($"滚动偏移异常 {viewer.VerticalOffset}, 预期 {expected}");
+            Console.WriteLine($"Wheel: {viewer.VerticalOffset} / {viewer.ScrollableHeight}");
+        }
+        Call("Toggle", w, new RoutedEventArgs());
+        var many = new System.Collections.Generic.List<Candidate>();
+        for (int i = 0; i < 80; i++)
+        {
+            prefs.Apps.Add(new Entry(Environment.ProcessPath, "app" + i, "软件 " + i));
+            many.Add(new Candidate("sample.exe", "软件 " + i, null));
+        }
+        Call("Render"); w.UpdateLayout(); Wheel(FindScroll(rows.Parent), 24);
+        var longList = new Selection(w, many) { Opacity = 0, ShowInTaskbar = false };
+        longList.Show(); longList.UpdateLayout();
+        Wheel(FindScroll((ListBox)longList.FindName("List")), Math.Floor((SystemParameters.WheelScrollLines < 0 ? FindScroll((ListBox)longList.FindName("List")).ViewportHeight : SystemParameters.WheelScrollLines) / 2.0)); longList.Close();
         w.Close();
         Console.WriteLine("Window smoke passed");
     }

@@ -17,7 +17,7 @@ public partial class MainWindow : Window
 {
     const string Run = @"Software\Microsoft\Windows\CurrentVersion\Run";
     readonly Preferences prefs = Preferences.Load();
-    readonly Forms.NotifyIcon tray = new() { Text = "软件更新管家", Icon = System.Drawing.SystemIcons.Application };
+    readonly Forms.NotifyIcon tray = new() { Text = "软件更新管家" };
     readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromHours(6) };
     readonly Dictionary<Entry, (string Text, bool Update, string Latest)> results = [];
     bool busy, exit;
@@ -54,6 +54,8 @@ public partial class MainWindow : Window
         Back.IsChecked = prefs.Background;
         Notify.IsChecked = prefs.Notify;
         Auto.IsChecked = Registry.CurrentUser.OpenSubKey(Run)?.GetValue("AppUpdater") != null;
+        using (var stream = Application.GetResourceStream(new Uri("/AppUpdater;component/Assets/AppUpdater.ico", UriKind.Relative)).Stream)
+            tray.Icon = new System.Drawing.Icon(stream, 16, 16);
         tray.ContextMenuStrip = new Forms.ContextMenuStrip();
         tray.ContextMenuStrip.Items.Add("打开软件更新管家", null, (_, _) => Open());
         tray.ContextMenuStrip.Items.Add("退出", null, (_, _) => Quit());
@@ -61,14 +63,26 @@ public partial class MainWindow : Window
         tray.BalloonTipClicked += (_, _) => Open();
         tray.Visible = true;
         Closing += (_, e) => { if (!exit && prefs.Background) { e.Cancel = true; Hide(); } };
-        Closed += (_, _) => { timer.Stop(); tray.Dispose(); SystemEvents.UserPreferenceChanged -= ColorsChanged; };
+        Closed += (_, _) => { timer.Stop(); var icon = tray.Icon; tray.Dispose(); icon?.Dispose(); SystemEvents.UserPreferenceChanged -= ColorsChanged; };
         SystemEvents.UserPreferenceChanged += ColorsChanged;
         timer.Tick += async (_, _) => await Scan();
         timer.IsEnabled = prefs.Background;
         Render();
     }
 
-    void Open() { Show(); WindowState = WindowState.Normal; Activate(); }
+    void Open()
+    {
+        if (WindowState == WindowState.Minimized) WindowState = WindowState.Maximized;
+        Show(); Activate();
+    }
+
+    // A WPF physical ScrollViewer normally advances 48 DIPs per detent.
+    void ScrollLibrary(object sender, System.Windows.Input.MouseWheelEventArgs e)
+    {
+        var scroll = (ScrollViewer)sender;
+        scroll.ScrollToVerticalOffset(scroll.VerticalOffset - 24.0 * e.Delta / 120);
+        e.Handled = true;
+    }
     void Quit() { exit = true; Close(); }
     void ColorsChanged(object sender, UserPreferenceChangedEventArgs e) => Dispatcher.InvokeAsync(Paint);
     void Paint()
@@ -76,7 +90,9 @@ public partial class MainWindow : Window
         bool dark = prefs.Theme == "深色" || (prefs.Theme == "跟随系统" &&
             Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", "AppsUseLightTheme", 1) is 0);
         void ColorFor(string key, string light, string night) => Resources[key] = new SolidColorBrush((Color)ColorConverter.ConvertFromString(dark ? night : light));
-        ColorFor("Paper", "#FAFBFD", "#161922");
+        ColorFor("Paper", "#F3F6FB", "#11151D");
+        ColorFor("Surface", "#FFFFFF", "#1A202B");
+        ColorFor("Rule", "#E5EAF2", "#2D3542");
         ColorFor("Ink", "#172237", "#F4F6FF");
         ColorFor("Soft", "#E6EDF8", "#30384A");
         ColorFor("Muted", "#51627B", "#B9C7DD");
@@ -144,6 +160,11 @@ public partial class MainWindow : Window
     void Evaluate(Entry item, string latest)
     {
         string local = Catalog.Local(item.File).Split('+')[0];
+        if (item.Id == Catalog.WeGameId)
+        {
+            results[item] = ($"本机 {(local.Length > 0 ? local : "未知")}   ·   请在客户端检查更新", false, "");
+            return;
+        }
         int? diff = Catalog.Compare(local, latest);
         bool offer = Catalog.CanOffer(item.Id, local, latest);
         string label = diff switch { null => "无法比较", < 0 => "可更新", 0 => "已是最新", _ => "本机版本较高" };
@@ -203,7 +224,13 @@ public partial class MainWindow : Window
         foreach (var app in prefs.Apps.OrderByDescending(a => results.GetValueOrDefault(a).Update))
         {
             var state = results.GetValueOrDefault(app);
-            var row = new DockPanel { Margin = new Thickness(0, 14, 0, 14) };
+            if (Rows.Children.Count > 0)
+            {
+                var divider = new Border { Height = 1, Margin = new Thickness(47, 0, 10, 0) };
+                divider.SetResourceReference(BackgroundProperty, "Rule");
+                Rows.Children.Add(divider);
+            }
+            var row = new DockPanel { Margin = new Thickness(5, 9, 10, 9) };
             Button Action(string label, RoutedEventHandler action)
             {
                 var b = new Button { Content = label, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 0, 0) };
@@ -214,9 +241,10 @@ public partial class MainWindow : Window
                 if (busy) { Status.Text = "请等待检查完成"; return; }
                 prefs.Apps.Remove(app); results.Remove(app); Save(); Render();
             });
-            if (state.Update)
+            bool manual = app.Id == Catalog.WeGameId && File.Exists(app.File) && Catalog.IsWeGame(app.File);
+            if (state.Update || manual)
             {
-                var go = Action("去更新", (_, _) =>
+                var go = Action(manual ? "打开 WeGame" : "去更新", (_, _) =>
                 {
                     try
                     {
@@ -228,7 +256,7 @@ public partial class MainWindow : Window
                 });
                 go.SetResourceReference(BackgroundProperty, "Accent"); go.Foreground = Brushes.White;
             }
-            var icon = new Image { Width = 44, Height = 44, Margin = new Thickness(0, 0, 16, 0) };
+            var icon = new Image { Width = 30, Height = 30, Margin = new Thickness(0, 0, 12, 0) };
             try
             {
                 using var ico = System.Drawing.Icon.ExtractAssociatedIcon(app.File);
@@ -237,8 +265,8 @@ public partial class MainWindow : Window
             catch { }
             row.Children.Add(icon);
             var info = new StackPanel { ToolTip = app.Id + "\n" + app.File };
-            info.Children.Add(new TextBlock { Text = app.Name, FontSize = 17, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis });
-            var detail = new TextBlock { Text = state.Text ?? "等待检查", Margin = new Thickness(0, 5, 0, 0), TextWrapping = TextWrapping.Wrap };
+            info.Children.Add(new TextBlock { Text = app.Name, FontSize = 14, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis });
+            var detail = new TextBlock { Text = state.Text ?? "等待检查", Margin = new Thickness(0, 2, 0, 0), TextWrapping = TextWrapping.Wrap };
             detail.SetResourceReference(ForegroundProperty, "Muted"); info.Children.Add(detail);
             row.Children.Add(info); Rows.Children.Add(row);
         }

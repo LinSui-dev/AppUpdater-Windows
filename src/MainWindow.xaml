@@ -1,15 +1,15 @@
 <Window x:Class="AppUpdater.MainWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
- Title="软件更新管家" Width="780" Height="590" MinWidth="650" MinHeight="480" WindowStartupLocation="CenterScreen"
- Background="{DynamicResource Paper}" Foreground="{DynamicResource Ink}" FontFamily="Microsoft YaHei UI" FontSize="14">
+ Title="软件更新管家" Icon="/AppUpdater;component/Assets/AppUpdater.ico" WindowState="Maximized" Width="900" Height="640" MinWidth="650" MinHeight="480" WindowStartupLocation="CenterScreen"
+ Background="{DynamicResource Paper}" Foreground="{DynamicResource Ink}" FontFamily="Microsoft YaHei UI" FontSize="12">
  <Window.Resources>
   <Style TargetType="Button">
    <Setter Property="Background" Value="{DynamicResource Soft}"/>
    <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
-   <Setter Property="Padding" Value="16,9"/>
+   <Setter Property="Padding" Value="13,7"/>
    <Setter Property="Cursor" Value="Hand"/>
    <Setter Property="Template">
     <Setter.Value><ControlTemplate TargetType="Button">
-     <Border x:Name="Box" CornerRadius="18" Padding="{TemplateBinding Padding}" Background="{TemplateBinding Background}">
+     <Border x:Name="Box" CornerRadius="7" Padding="{TemplateBinding Padding}" Background="{TemplateBinding Background}">
       <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
      </Border>
      <ControlTemplate.Triggers>
@@ -22,39 +22,41 @@
   </Style>
   <Style TargetType="CheckBox">
    <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
-   <Setter Property="Margin" Value="0,10"/>
+   <Setter Property="Margin" Value="0,7"/>
    <Setter Property="VerticalContentAlignment" Value="Center"/>
   </Style>
  </Window.Resources>
- <Grid Margin="36,28">
+ <Grid Margin="26,22,26,16" MaxWidth="1120">
   <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-  <DockPanel Margin="0,0,0,24">
+  <DockPanel Margin="2,0,2,16">
    <Button x:Name="Options" DockPanel.Dock="Right" Content="设置" Click="Toggle" VerticalAlignment="Center"/>
    <StackPanel x:Name="Actions" DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
     <Button Content="＋ 添加软件" Click="Add" Background="{DynamicResource Accent}" Foreground="White"/>
     <Button Content="扫描文件夹" Margin="10,0,0,0" Click="Folder"/>
     <Button Content="刷新" Margin="10,0" Click="Refresh"/>
    </StackPanel>
+   <Image RenderOptions.BitmapScalingMode="HighQuality" Source="/AppUpdater;component/Assets/AppUpdater.png" Width="34" Height="34" Margin="0,0,12,0"/>
    <StackPanel>
-    <TextBlock x:Name="TitleText" Text="我的软件" FontSize="30" FontWeight="Bold"/>
-    <TextBlock x:Name="Summary" Foreground="{DynamicResource Muted}" Margin="0,6,0,0"/>
+    <TextBlock x:Name="TitleText" Text="我的软件" FontSize="21" FontWeight="Bold"/>
+    <TextBlock x:Name="Summary" Foreground="{DynamicResource Muted}" Margin="0,2,0,0"/>
    </StackPanel>
   </DockPanel>
-  <Grid Grid.Row="1" x:Name="Library">
-   <ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel x:Name="Rows"/></ScrollViewer>
+  <Border Grid.Row="1" Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Rule}" BorderThickness="1" CornerRadius="12"/>
+  <Grid Grid.Row="1" x:Name="Library" Margin="14,6,6,6">
+   <ScrollViewer PreviewMouseWheel="ScrollLibrary" VerticalScrollBarVisibility="Auto"><StackPanel x:Name="Rows"/></ScrollViewer>
    <StackPanel x:Name="Empty" VerticalAlignment="Center" HorizontalAlignment="Center" Margin="0,0,0,30">
-    <Viewbox Width="98" Height="98">
+    <Viewbox Width="64" Height="64">
      <Canvas Width="100" Height="100">
       <Ellipse Fill="{DynamicResource Soft}" Width="100" Height="100"/>
       <Path Stroke="{DynamicResource Accent}" StrokeThickness="6" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
        Data="M 76,44 A 27,27 0 1 0 73,65 M 50,65 L 50,37 M 39,48 L 50,37 61,48"/>
      </Canvas>
     </Viewbox>
-    <TextBlock FontSize="21" FontWeight="SemiBold" HorizontalAlignment="Center" Margin="0,18,0,8" Text="添加第一款软件"/>
+    <TextBlock FontSize="16" FontWeight="SemiBold" HorizontalAlignment="Center" Margin="0,18,0,8" Text="添加第一款软件"/>
     <TextBlock Foreground="{DynamicResource Muted}" Text="选择软件的 .exe 文件，在这里查看可用更新。"/>
    </StackPanel>
   </Grid>
-  <StackPanel Grid.Row="1" x:Name="Settings" Visibility="Collapsed">
+  <StackPanel Grid.Row="1" Margin="22,14" x:Name="Settings" Visibility="Collapsed">
    <CheckBox x:Name="Auto" Content="开机自启动" Click="Change"/>
    <CheckBox x:Name="Back" Content="后台挂起" Click="Change"/>
    <CheckBox x:Name="Notify" Content="自动通知" Click="Change"/>

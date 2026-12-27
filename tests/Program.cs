@@ -26,7 +26,9 @@ Check(Catalog.DisplayName("Tencent.TencentMeeting", "Tencent Meeting") == "腾�
 Check(Catalog.DisplayName("ByteDance.Feishu", "Feishu") == "飞书");
 Check(Catalog.Known("obs64.exe", "") == "OBSProject.OBSStudio");
 Check(new[] { "Uninstall", "unins000", "CrashpadHandler", "WeixinUpdate", "ABChelper64", "QtWebEngineProcess" }.All(Catalog.Auxiliary));
-Console.WriteLine("21 checks passed");
+Check(!Catalog.CanOffer(Catalog.WeGameId, "1", "2"));
+Check(!Catalog.IsWeGame(Environment.ProcessPath!));
+Console.WriteLine("23 checks passed");
 if (args.Contains("--local"))
 {
     foreach (var a in Preferences.Load().Apps)
@@ -55,6 +57,12 @@ if (args.Contains("--scan"))
             try { var resolved = await Catalog.Resolve(item.File); Console.WriteLine($"{item.Name} => {resolved.App.Name} {resolved.Latest}"); }
             catch (Exception ex) { Console.WriteLine($"{item.Name} failed: {ex.Message}"); }
             continue;
+        }
+        if (item.Id == Catalog.WeGameId)
+        {
+            var wg = await Catalog.Resolve(item.File);
+            Check(wg.App.Id == Catalog.WeGameId && wg.Latest == "");
+            Console.WriteLine($"WeGame {Catalog.Local(item.File)}");
         }
         if (item.Id == "Tencent.TencentMeeting") Console.WriteLine(await Catalog.Resolve(item.File));
         Console.WriteLine(item.Id);

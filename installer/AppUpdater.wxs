@@ -1,7 +1,9 @@
 <Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
-  <Package Name="AppUpdater" Manufacturer="LinSui-dev" Version="0.2.1"
+  <Package Name="AppUpdater" Manufacturer="LinSui-dev" Version="0.2.2"
            UpgradeCode="F5102BB4-09D4-4079-8C8F-B32543A9AD33" Scope="perUser">
     <MajorUpgrade DowngradeErrorMessage="A newer version is already installed." />
+    <Icon Id="AppIcon.ico" SourceFile="src\Assets\AppUpdater.ico"/>
+    <Property Id="ARPPRODUCTICON" Value="AppIcon.ico"/>
     <MediaTemplate EmbedCab="yes" CompressionLevel="none"/>
     <StandardDirectory Id="LocalAppDataFolder">
       <Directory Id="INSTALLDIR" Name="AppUpdaterDesktop">
@@ -9,7 +11,7 @@
           <File Id="Exe" Source="artifacts\bundle\AppUpdater.exe"/>
           <File Source="LICENSE" Name="LICENSE.txt"/>
           <File Source="artifacts\bundle\ThirdPartyNotices.txt"/>
-          <Shortcut Id="StartMenu" Directory="ProgramMenuFolder" Name="AppUpdater" Target="[#Exe]" WorkingDirectory="INSTALLDIR"/>
+          <Shortcut Id="StartMenu" Directory="ProgramMenuFolder" Name="AppUpdater" Target="[#Exe]" Icon="AppIcon.ico" WorkingDirectory="INSTALLDIR"/>
           <RegistryValue Root="HKCU" Key="Software\LinSui-dev\AppUpdater" Name="InstallDir" Value="[INSTALLDIR]" Type="string" KeyPath="yes"/>
           <RemoveFolder Id="CleanInstallDir" On="uninstall"/>
         </Component>

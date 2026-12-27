@@ -1,3 +1,4 @@
+using System.Windows.Controls;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -27,6 +28,28 @@ public partial class Selection : Window
         if (review && items.Count < 5) Filter.Visibility = Visibility.Collapsed;
         Search(this, new RoutedEventArgs());
     }
+    double remainder;
+    void ScrollCandidates(object sender, System.Windows.Input.MouseWheelEventArgs e)
+    {
+        var scroll = FindViewer(List);
+        if (scroll == null) return;
+        var lines = SystemParameters.WheelScrollLines;
+        // This ListBox scrolls in items. Carry fractional steps across wheel events.
+        remainder -= e.Delta * (lines < 0 ? scroll.ViewportHeight : lines) / 240.0;
+        var steps = Math.Truncate(remainder);
+        remainder -= steps;
+        if (steps != 0) scroll.ScrollToVerticalOffset(scroll.VerticalOffset + steps);
+        e.Handled = true;
+    }
+
+    static ScrollViewer? FindViewer(DependencyObject parent)
+    {
+        if (parent is ScrollViewer viewer) return viewer;
+        for (int i = 0; i < System.Windows.Media.VisualTreeHelper.GetChildrenCount(parent); i++)
+            if (FindViewer(System.Windows.Media.VisualTreeHelper.GetChild(parent, i)) is { } child) return child;
+        return null;
+    }
+
     void Changed(object sender, RoutedEventArgs e)
     {
         int n = items.Count(x => x.Enabled && x.Selected);
@@ -69,7 +92,7 @@ public partial class MainWindow
                     Latest = version,
                     Enabled = !duplicate,
                     Selected = !duplicate,
-                    Detail = $"{status}   ·   本机 {(local.Length == 0 ? "未知" : local)}   ·   发布 {version}"
+                    Detail = item.Id == Catalog.WeGameId ? $"{status}   ·   本机 {local}   ·   仅支持在客户端检查" : $"{status}   ·   本机 {(local.Length == 0 ? "未知" : local)}   ·   发布 {version}"
                 });
             }
             catch (Exception e)
