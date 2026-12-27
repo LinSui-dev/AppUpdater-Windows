@@ -19,10 +19,10 @@ class Smoke
         prefs.Apps.Clear();
         prefs.Background = false;
         void Call(string name, params object[] parameters) => typeof(MainWindow).GetMethod(name, flags).Invoke(w, parameters);
-        void Snapshot(string name)
+        void Snapshot(string name, Window window = null)
         {
-            var root = (FrameworkElement)w.Content;
-            ((Grid)root).Background = w.Background;
+            var root = (Panel)(window ?? w).Content;
+            root.Background = w.Background;
             root.Measure(new Size(760, 540)); root.Arrange(new Rect(0, 0, 760, 540)); root.UpdateLayout();
             var bmp = new RenderTargetBitmap(760, 540, 96, 96, PixelFormats.Pbgra32);
             bmp.Render(root);
@@ -53,6 +53,25 @@ class Smoke
         ((TextBox)dialog.FindName("Filter")).Text = "test";
         if (list.Items.Count != 1) throw new Exception("搜索未恢复");
         dialog.Close();
+        var match = new Candidate(@"D:\Apps\WeMeet\WeMeetApp.exe", "腾讯会议", "Tencent.TencentMeeting")
+        {
+            Selected = true,
+            Detail = "匹配成功   ·   本机 3.50.0.441   ·   发布 3.50.0.441"
+        };
+        var failed = new Candidate(@"D:\Apps\Example.exe", "示例软件", null)
+        {
+            Enabled = false,
+            Detail = "未匹配 · 未找到唯一匹配或软件源不可用"
+        };
+        var review = new Selection(w, [match, failed], true);
+        Snapshot("review", review);
+        if (!((Button)review.FindName("Accept")).IsEnabled) throw new Exception("有效匹配不可选");
+        review.Opacity = 0;
+        review.Dispatcher.InvokeAsync(() => review.DialogResult = false);
+        if (review.ShowDialog() != false || prefs.Apps.Count != 2) throw new Exception("取消失败");
+        var invalid = new Selection(w, [failed], true);
+        if (((Button)invalid.FindName("Accept")).IsEnabled) throw new Exception("失败项可提交");
+        invalid.Close();
         w.Close();
         Console.WriteLine("Window smoke passed");
     }

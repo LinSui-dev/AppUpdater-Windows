@@ -49,6 +49,7 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        prefs.Apps = prefs.Apps.Select(x => x with { Name = Catalog.DisplayName(x.Id, x.Name) }).ToList();
         Paint();
         Back.IsChecked = prefs.Background;
         Notify.IsChecked = prefs.Notify;
@@ -131,19 +132,13 @@ public partial class MainWindow : Window
         if (picker.ShowDialog(this) != true || busy) return;
         var file = picker.FileName;
         if (!file.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) return;
-        busy = true; Actions.IsEnabled = false; Status.Text = "正在匹配 WinGet 软件源…";
-        try
-        {
-            var (item, latest) = await Catalog.Resolve(file);
-            if (prefs.Apps.Any(a => a.Id == item.Id)) { Status.Text = "这款软件已添加"; return; }
-            Status.Text = "已取消添加";
-            if (MessageBox.Show(this, $"请确认所选文件对应 {item.Name}（{item.Id}）\n\n{file}\n发布版本 {latest}", "添加软件", MessageBoxButton.YesNo) != MessageBoxResult.Yes) return;
-            prefs.Apps.Add(item);
-            Evaluate(item, latest);
-            Save(); Render(); Status.Text = "已添加 " + item.Name;
-        }
-        catch (Exception ex) { Status.Text = "暂时无法添加 · " + ex.Message; }
-        finally { busy = false; Actions.IsEnabled = true; }
+        busy = true; Actions.IsEnabled = false;
+        using var source = new System.Threading.CancellationTokenSource();
+        scanToken = source;
+        try { await Review([new Candidate(file, Path.GetFileNameWithoutExtension(file), null)], source.Token); }
+        catch (OperationCanceledException) { Status.Text = "已取消匹配"; }
+        catch (Exception ex) { Status.Text = "无法添加 · " + ex.Message; }
+        finally { scanToken = null; CancelButton.Visibility = Visibility.Collapsed; busy = false; Actions.IsEnabled = true; }
     }
 
     void Evaluate(Entry item, string latest)
@@ -170,9 +165,9 @@ public partial class MainWindow : Window
                 try
                 {
                     var (resolved, latest) = await Catalog.Resolve(item.File, item.Id);
-                    if (resolved.Id != item.Id)
+                    if (resolved != item)
                     {
-                        if (prefs.Apps.Any(x => x.Id == resolved.Id))
+                        if (prefs.Apps.Any(x => x != item && x.Id == resolved.Id))
                         {
                             results[item] = ("与已有软件重复，请移除本项", false, "");
                             continue;
@@ -181,7 +176,7 @@ public partial class MainWindow : Window
                         prefs.Apps[prefs.Apps.IndexOf(item)] = resolved;
                         Save();
                     }
-                    Evaluate(resolved.Id == item.Id ? item : resolved, latest);
+                    Evaluate(resolved, latest);
                 }
                 catch (Exception e) { results[item] = ("检测失败 · " + e.Message, false, ""); }
             }

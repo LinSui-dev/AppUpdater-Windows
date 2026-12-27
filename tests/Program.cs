@@ -21,7 +21,12 @@ Check(!Catalog.CanOffer("Tencent.WeChat.Universal", "4.2.1.57", "4.2.2.13"));
 Check(Catalog.CanOffer("Tencent.QQ.NT", "9.9.18.33800", "9.9.38.55173"));
 Check(Catalog.SteamBuild("\"win64\" { \"version\" \"1782866176\" }") == "1782866176");
 Check(Catalog.Parse("x", "Found Foo [A.B]\nVersion\n----------\n2.0-beta\n1.9", "A.B").Latest == "1.9");
-Console.WriteLine("16 checks passed");
+Check(Catalog.DisplayName("Tencent.WeChat.Universal", "Weixin") == "微信");
+Check(Catalog.DisplayName("Tencent.TencentMeeting", "Tencent Meeting") == "腾讯会议");
+Check(Catalog.DisplayName("ByteDance.Feishu", "Feishu") == "飞书");
+Check(Catalog.Known("obs64.exe", "") == "OBSProject.OBSStudio");
+Check(new[] { "Uninstall", "unins000", "CrashpadHandler", "WeixinUpdate", "ABChelper64", "QtWebEngineProcess" }.All(Catalog.Auxiliary));
+Console.WriteLine("21 checks passed");
 if (args.Contains("--local"))
 {
     foreach (var a in Preferences.Load().Apps)
@@ -42,9 +47,15 @@ if (args.Contains("--scan"))
 {
     var root = args[Array.IndexOf(args, "--scan") + 1];
     var list = Catalog.Discover(root, default);
-    Console.WriteLine($"Candidates {list.Count}");
+    Console.WriteLine($"Candidates {list.Count}: " + string.Join(", ", list.Select(x => x.Name)));
     foreach (var item in list.Where(x => x.Id != null).DistinctBy(x => x.Id))
     {
+        if (args.Contains("--match"))
+        {
+            try { var resolved = await Catalog.Resolve(item.File); Console.WriteLine($"{item.Name} => {resolved.App.Name} {resolved.Latest}"); }
+            catch (Exception ex) { Console.WriteLine($"{item.Name} failed: {ex.Message}"); }
+            continue;
+        }
         if (item.Id == "Tencent.TencentMeeting") Console.WriteLine(await Catalog.Resolve(item.File));
         Console.WriteLine(item.Id);
     }

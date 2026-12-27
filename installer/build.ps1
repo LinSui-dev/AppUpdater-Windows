@@ -8,6 +8,6 @@ dotnet publish src -c Release -r win-x64 --self-contained true -p:PublishSingleF
 if ($LASTEXITCODE) { throw "Publish failed" }
 $sdk = Split-Path (Get-Command dotnet).Source
 Copy-Item "$sdk/ThirdPartyNotices.txt" artifacts/bundle/
-& artifacts/tools/wix.exe build installer/AppUpdater.wxs -arch x64 -out artifacts/AppUpdater-0.2.0-x64.msi
+& artifacts/tools/wix.exe build installer/AppUpdater.wxs -arch x64 -out artifacts/AppUpdater-0.2.1-x64.msi
 if ($LASTEXITCODE) { throw "MSI build failed" }
-Get-FileHash artifacts/AppUpdater-0.2.0-x64.msi
+Get-FileHash artifacts/AppUpdater-0.2.1-x64.msi

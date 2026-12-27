@@ -2,21 +2,21 @@
  Title="扫描文件夹" Width="700" Height="540" MinWidth="500" MinHeight="360" WindowStartupLocation="CenterOwner"
  FontFamily="Microsoft YaHei UI" FontSize="14" Background="{DynamicResource Paper}" Foreground="{DynamicResource Ink}">
  <DockPanel Margin="24">
-  <TextBlock DockPanel.Dock="Top" Text="选择要管理的软件" FontSize="23" FontWeight="Bold"/>
+  <TextBlock DockPanel.Dock="Top" x:Name="Heading" Text="选择要管理的软件" FontSize="23" FontWeight="Bold"/>
   <TextBlock DockPanel.Dock="Top" x:Name="Count" Margin="0,8,0,16" Foreground="{DynamicResource Muted}"/>
-  <CheckBox DockPanel.Dock="Top" x:Name="ShowAll" Content="显示全部 EXE（含辅助程序）" Click="Search"/>
-  <TextBox DockPanel.Dock="Top" x:Name="Filter" Padding="8" TextChanged="Search" ToolTip="搜索软件名或路径" AutomationProperties.Name="搜索软件名或路径"/>
+  <TextBox DockPanel.Dock="Top" x:Name="Filter" Background="{DynamicResource Soft}" Foreground="{DynamicResource Ink}" CaretBrush="{DynamicResource Ink}" BorderThickness="0" Padding="10,8" TextChanged="Search" ToolTip="搜索软件名或路径" AutomationProperties.Name="搜索软件名或路径"/>
   <DockPanel DockPanel.Dock="Bottom">
-   <Button DockPanel.Dock="Right" Content="确认添加" x:Name="Accept" Click="Confirm" Foreground="White" Background="{DynamicResource Accent}"/>
+   <Button DockPanel.Dock="Right" Content="开始匹配" x:Name="Accept" Click="Confirm" Foreground="White" Background="{DynamicResource Accent}"/>
    <Button DockPanel.Dock="Right" Content="取消" IsCancel="True" Margin="8,0"/>
-   <TextBlock Text="请勾选主程序，避免安装包或辅助进程。" VerticalAlignment="Center" TextWrapping="Wrap"/>
+   <TextBlock x:Name="Hint" Text="勾选软件后，下一步核对匹配结果。" VerticalAlignment="Center" TextWrapping="Wrap"/>
   </DockPanel>
   <ListBox x:Name="List" Background="Transparent" BorderThickness="0" Margin="0,12" HorizontalContentAlignment="Stretch" ScrollViewer.HorizontalScrollBarVisibility="Disabled" VirtualizingPanel.VirtualizationMode="Recycling">
    <ListBox.ItemContainerStyle><Style TargetType="ListBoxItem"><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ListBoxItem"><ContentPresenter/></ControlTemplate></Setter.Value></Setter></Style></ListBox.ItemContainerStyle>
    <ListBox.ItemTemplate><DataTemplate>
-    <CheckBox IsChecked="{Binding Selected, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Click="Changed" ToolTip="{Binding File}">
-     <StackPanel Margin="8,0"><TextBlock Text="{Binding Label}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
-     <TextBlock Text="{Binding File}" Foreground="{DynamicResource Muted}" TextTrimming="CharacterEllipsis" FontSize="12"/></StackPanel>
+    <CheckBox IsEnabled="{Binding Enabled}" IsChecked="{Binding Selected, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Click="Changed" ToolTip="{Binding File}">
+     <StackPanel Margin="8,0"><TextBlock Text="{Binding Label}" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,0,0,3"/>
+     <TextBlock Text="{Binding Detail}" TextWrapping="Wrap" FontSize="13"><TextBlock.Style><Style TargetType="TextBlock"><Style.Triggers><DataTrigger Binding="{Binding Detail}" Value=""><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers></Style></TextBlock.Style></TextBlock>
+     <TextBlock Text="{Binding File}" Foreground="{DynamicResource Muted}" TextWrapping="Wrap" FontSize="12"/></StackPanel>
     </CheckBox>
    </DataTemplate></ListBox.ItemTemplate>
   </ListBox>

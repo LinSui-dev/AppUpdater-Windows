@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using Microsoft.Win32;
 using System.Net.Http;
 using System.Diagnostics;
 using System.Text;
@@ -36,7 +37,10 @@ public class Preferences
 public record Candidate(string File, string Name, string? Id)
 {
     public bool Selected { get; set; }
-    public bool Recommended => Id != null || string.Equals(Path.GetFileName(Path.GetDirectoryName(File)), Name, StringComparison.OrdinalIgnoreCase);
+    public bool Enabled { get; init; } = true;
+    public string Detail { get; init; } = "";
+    public Entry? Match { get; init; }
+    public string Latest { get; init; } = "";
     public string Label => Id == null ? Name : $"{Name}   ·   {Id}";
 }
 
@@ -47,25 +51,149 @@ public static class Catalog
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),"WinGet","winget.exe")
     }.FirstOrDefault(File.Exists);
 
+    static readonly Dictionary<string, (string Id, string Name)> Products = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["weixin"] = ("Tencent.WeChat.Universal", "微信"),
+        ["wechat"] = ("Tencent.WeChat", "微信"),
+        ["qq"] = ("Tencent.QQ.NT", "QQ"),
+        ["wemeetapp"] = ("Tencent.TencentMeeting", "腾讯会议"),
+        ["wemeet"] = ("Tencent.TencentMeeting", "腾讯会议"),
+        ["cloudmusic"] = ("NetEase.CloudMusic", "网易云音乐"),
+        ["steam"] = ("Valve.Steam", "Steam"),
+        ["feishu"] = ("ByteDance.Feishu", "飞书"),
+        ["code"] = ("Microsoft.VisualStudioCode", "Visual Studio Code"),
+        ["chrome"] = ("Google.Chrome", "Google Chrome"),
+        ["msedge"] = ("Microsoft.Edge", "Microsoft Edge"),
+        ["obs64"] = ("OBSProject.OBSStudio", "OBS Studio"),
+        ["baidunetdisk"] = ("Baidu.BaiduNetdisk", "百度网盘"),
+        ["jianyingpro"] = ("ByteDance.JianyingPro", "剪映专业版"),
+        ["quark"] = ("Alibaba.Quark", "夸克"),
+        ["thunder"] = ("Thunder.Thunder", "迅雷"),
+        ["todesk"] = ("Youqu.ToDesk", "ToDesk"),
+        ["bcut"] = ("Bilibili.Bcut", "必剪"),
+        ["livehime"] = ("Bilibili.Livehime", "哔哩哔哩直播姬"),
+        ["cc-switch"] = ("farion1231.CC-Switch", "CC Switch"),
+        ["potplayermini64"] = ("Daum.PotPlayer", "PotPlayer"),
+        ["vncviewer"] = ("RealVNC.VNCViewer", "RealVNC Viewer"),
+        ["sgtool"] = ("Sogou.SogouInput", "搜狗输入法"),
+        ["scrcpy"] = ("Genymobile.scrcpy", "scrcpy"),
+        ["wireshark"] = ("WiresharkFoundation.Wireshark", "Wireshark"),
+        ["firefox"] = ("Mozilla.Firefox", "Mozilla Firefox"),
+        ["vlc"] = ("VideoLAN.VLC", "VLC media player"),
+        ["notepad++"] = ("Notepad++.Notepad++", "Notepad++"),
+        ["7zFM"] = ("7zip.7zip", "7-Zip"),
+        ["everything"] = ("voidtools.Everything", "Everything"),
+        ["telegram"] = ("Telegram.TelegramDesktop", "Telegram Desktop"),
+        ["dingtalk"] = ("Alibaba.DingTalk", "钉钉")
+    };
+
+    public static string DisplayName(string id, string fallback) =>
+        id.Equals("Tencent.QQ", StringComparison.OrdinalIgnoreCase) ? "QQ" :
+        Products.Values.FirstOrDefault(x => x.Id.Equals(id, StringComparison.OrdinalIgnoreCase)).Name ?? fallback;
+
+    static Dictionary<string, string> Installed()
+    {
+        var index = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        if (!OperatingSystem.IsWindows()) return index;
+        foreach (var root in new[] { Registry.CurrentUser, Registry.LocalMachine })
+            foreach (var path in new[] { @"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall", @"SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall" })
+                try
+                {
+                    using var parent = root.OpenSubKey(path);
+                    foreach (var sub in parent?.GetSubKeyNames() ?? [])
+                    {
+                        try
+                        {
+                            using var key = parent!.OpenSubKey(sub);
+                            if (key?.GetValue("DisplayName") is not string name || key.GetValue("DisplayIcon") is not string raw) continue;
+                            var file = Regex.Replace(raw, @",\s*-?\d+\s*$", "").Trim().Trim('"');
+                            if (file.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) && Path.IsPathFullyQualified(file))
+                                index[file] = name.Trim();
+                        }
+                        catch (Exception ex) when (ex is UnauthorizedAccessException or IOException or System.Security.SecurityException) { }
+                    }
+                }
+                catch (Exception ex) when (ex is UnauthorizedAccessException or IOException or System.Security.SecurityException) { }
+        return index;
+    }
+
+    static void AddShortcuts(Dictionary<string, string> index, System.Threading.CancellationToken token)
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        object? shell = null;
+        try
+        {
+            var type = Type.GetTypeFromProgID("WScript.Shell");
+            if (type == null) return;
+            shell = Activator.CreateInstance(type);
+            if (shell == null) return;
+            foreach (var special in new[] { Environment.SpecialFolder.Programs, Environment.SpecialFolder.CommonPrograms })
+            {
+                var dir = Environment.GetFolderPath(special);
+                if (!Directory.Exists(dir)) continue;
+                foreach (var link in Directory.EnumerateFiles(dir, "*.lnk", new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true, AttributesToSkip = FileAttributes.ReparsePoint }))
+                {
+                    token.ThrowIfCancellationRequested();
+                    object? shortcut = null;
+                    try
+                    {
+                        shortcut = ((dynamic)shell).CreateShortcut(link);
+                        string target = ((dynamic)shortcut).TargetPath;
+                        string name = Path.GetFileNameWithoutExtension(link);
+                        if (!string.IsNullOrWhiteSpace(target) && target.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)
+                           && !Auxiliary(name) && !Regex.IsMatch(name, @"设置|修复|向导|帮助|皮肤|管理器|教程|手册"))
+                            index.TryAdd(target, name);
+                    }
+                    catch (System.Runtime.InteropServices.COMException) { }
+                    finally { if (shortcut != null) System.Runtime.InteropServices.Marshal.ReleaseComObject(shortcut); }
+                }
+            }
+        }
+        catch (Exception e) when (e is System.Runtime.InteropServices.COMException or IOException or UnauthorizedAccessException) { }
+        finally { if (shell != null) System.Runtime.InteropServices.Marshal.ReleaseComObject(shell); }
+    }
+
+    public static bool Auxiliary(string name) => Regex.IsMatch(name,
+        @"^Acc sdk$|^Python$|^PyWin32$|^media_container$|^Tencent TenioDL$|^WeGame Rail$|^dotnet-format$|^ThunderStart$|^accelerator$|^Aha Doctor$|^tgp单机助手$|桌面组件|^迅雷游戏|^Debugging Tools|unins|uninstall|uninst|卸载|安装程序|辅助程序|崩溃|(?:setup|installer|helper|crash|updater|patcher|reporter|daemon|webengineprocess|notification|unpacker|redist)|(?:tray|service|proxy|repair|guard|handler|update|elevate|agent|overlay|host|bootstrap|install|runtime|stub)(?:32|64)?$|^(?:update|install|vc_redist|vcredist|crashpad|squirrel|dxsetup|setup|msiexec|cefsharp)|^dotnet$",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
     public static List<Candidate> Discover(string folder, System.Threading.CancellationToken token)
     {
-        var options = new EnumerationOptions
-        {
-            RecurseSubdirectories = true,
-            IgnoreInaccessible = true,
-            AttributesToSkip = FileAttributes.ReparsePoint
-        };
-        var found = new List<Candidate>();
         token.ThrowIfCancellationRequested();
+        var installed = Installed();
+        AddShortcuts(installed, token);
+        var options = new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true, AttributesToSkip = FileAttributes.ReparsePoint };
+        var found = new List<Candidate>();
         foreach (var file in Directory.EnumerateFiles(folder, "*.exe", options))
         {
             token.ThrowIfCancellationRequested();
-            var name = Path.GetFileNameWithoutExtension(file);
+            var stem = Path.GetFileNameWithoutExtension(file);
+            if (Auxiliary(stem)) continue;
             var id = Known(file, "");
-            if (id != null) id = Known(file, Local(file));
-            found.Add(new(file, name, id));
+            if (stem.Equals("qq", StringComparison.OrdinalIgnoreCase) || stem.Equals("wechat", StringComparison.OrdinalIgnoreCase)) id = Known(file, Local(file));
+            installed.TryGetValue(file, out var registered);
+            string? name = registered;
+            if (id == null && name == null)
+            {
+                if (Regex.IsMatch(file, @"[\\/](?:sdk|plugins?|node_modules|resources|redist|thirdparty|__main__|dependencies|runtime|drivers|cache|appdata[\\/]local[\\/]temp)[\\/]", RegexOptions.IgnoreCase)) continue;
+                var parent = Path.GetFileName(Path.GetDirectoryName(file)) ?? "";
+                var compact = Regex.Replace(parent, @"[\s_\-]", "");
+                var similar = compact.Equals(Regex.Replace(stem, @"[\s_\-]", ""), StringComparison.OrdinalIgnoreCase);
+                if (!similar && !Path.GetFullPath(folder).TrimEnd('\\').Equals(Path.GetDirectoryName(file), StringComparison.OrdinalIgnoreCase)) continue;
+                try
+                {
+                    var info = FileVersionInfo.GetVersionInfo(file);
+                    name = info.ProductName?.Trim();
+                    if (string.IsNullOrEmpty(name) || Auxiliary(name) || Auxiliary(info.FileDescription ?? "")) continue;
+                    if (!similar && !name.Contains(stem, StringComparison.OrdinalIgnoreCase) && !stem.Contains(name, StringComparison.OrdinalIgnoreCase)) continue;
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception) { continue; }
+            }
+            var title = DisplayName(id ?? "", name ?? stem);
+            if (!Auxiliary(title)) found.Add(new(file, title, id));
         }
-        return found.OrderBy(x => x.Id == null).ThenBy(x => x.Name).ThenBy(x => x.File.Length).ToList();
+        return found.OrderByDescending(x => installed.ContainsKey(x.File)).ThenBy(x => x.File.Length)
+          .DistinctBy(x => x.Id ?? x.File, StringComparer.OrdinalIgnoreCase).DistinctBy(x => x.Name, StringComparer.OrdinalIgnoreCase).OrderBy(x => x.Name).ToList();
     }
 
     public static string Local(string path)
@@ -125,17 +253,9 @@ public static class Catalog
 
     public static string? Known(string file, string version) => Path.GetFileNameWithoutExtension(file).ToLowerInvariant() switch
     {
-        "weixin" => "Tencent.WeChat.Universal",
-        "wechat" => Compare(version, "4") >= 0 ? "Tencent.WeChat.Universal" : "Tencent.WeChat",
-        "qq" => Compare(version, "9.9") >= 0 ? "Tencent.QQ.NT" : "Tencent.QQ",
-        "wemeetapp" or "wemeet" => "Tencent.TencentMeeting",
-        "cloudmusic" => "NetEase.CloudMusic",
-        "steam" => "Valve.Steam",
-        "feishu" => "ByteDance.Feishu",
-        "code" => "Microsoft.VisualStudioCode",
-        "chrome" => "Google.Chrome",
-        "msedge" => "Microsoft.Edge",
-        _ => null
+        "wechat" when Compare(version, "4") >= 0 => "Tencent.WeChat.Universal",
+        "qq" when Compare(version, "9.9") < 0 => "Tencent.QQ",
+        _ => Products.TryGetValue(Path.GetFileNameWithoutExtension(file), out var app) ? app.Id : null
     };
 
     static async Task<string> Query(string field, string key)
@@ -158,7 +278,7 @@ public static class Catalog
         return await output;
     }
 
-    public static async Task<(Entry App, string Latest)> Resolve(string file, string? id = null)
+    public static async Task<(Entry App, string Latest)> Resolve(string file, string? id = null, string? candidateName = null)
     {
         if (id is null or "Tencent.QQ" or "Tencent.QQ.NT")
             id = Known(file, Local(file)) ?? id;
@@ -169,10 +289,17 @@ public static class Catalog
             var url = "https://client-update.akamai.steamstatic.com/" + Path.GetFileNameWithoutExtension(manifest);
             return (new Entry(file, id, "Steam"), SteamBuild(await Web.GetStringAsync(url)));
         }
-        string? name = id == null ? FileVersionInfo.GetVersionInfo(file).ProductName : null;
-        if (id == null && string.IsNullOrWhiteSpace(name)) throw new InvalidDataException("缺少产品名称");
-        var output = await Query(id == null ? "--name" : "--id", id ?? name!);
-        return Parse(file, output, id);
+        if (id != null) return Parse(file, await Query("--id", id), id);
+        var info = FileVersionInfo.GetVersionInfo(file);
+        Installed().TryGetValue(file, out var registered);
+        var names = new[] { registered, info.ProductName, candidateName }
+            .Where(x => !string.IsNullOrWhiteSpace(x)).Select(x => x!.Trim()).Distinct(StringComparer.OrdinalIgnoreCase);
+        foreach (var name in names)
+        {
+            try { return Parse(file, await Query("--name", name), null); }
+            catch (IOException) when (Tool != null) { }
+        }
+        throw new InvalidDataException("未找到唯一正式版或软件源不可用");
     }
 
     public static (Entry App, string Latest) Parse(string file, string output, string? expected)
@@ -183,6 +310,6 @@ public static class Catalog
         string label = Regex.Replace(match.Groups[1].Value.Trim(), @"^(Found|已找到)\s*", "");
         var version = output[match.Groups[3].Index..].Split('\n').Select(x => x.Trim()).FirstOrDefault(x => Parts(x) != null);
         if (version == null) throw new InvalidDataException("未找到可识别的正式版本");
-        return (new(file, match.Groups[2].Value, label), version);
+        return (new(file, match.Groups[2].Value, DisplayName(match.Groups[2].Value, label)), version);
     }
 }
