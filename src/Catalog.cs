@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Net.Http;
 using System.Diagnostics;
 using System.Text;
 using System.Text.Json;
@@ -32,6 +33,13 @@ public class Preferences
     }
 }
 
+public record Candidate(string File, string Name, string? Id)
+{
+    public bool Selected { get; set; }
+    public bool Recommended => Id != null || string.Equals(Path.GetFileName(Path.GetDirectoryName(File)), Name, StringComparison.OrdinalIgnoreCase);
+    public string Label => Id == null ? Name : $"{Name}   ·   {Id}";
+}
+
 public static class Catalog
 {
     public static string? Tool => new[]{
@@ -39,15 +47,62 @@ public static class Catalog
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),"WinGet","winget.exe")
     }.FirstOrDefault(File.Exists);
 
+    public static List<Candidate> Discover(string folder, System.Threading.CancellationToken token)
+    {
+        var options = new EnumerationOptions
+        {
+            RecurseSubdirectories = true,
+            IgnoreInaccessible = true,
+            AttributesToSkip = FileAttributes.ReparsePoint
+        };
+        var found = new List<Candidate>();
+        token.ThrowIfCancellationRequested();
+        foreach (var file in Directory.EnumerateFiles(folder, "*.exe", options))
+        {
+            token.ThrowIfCancellationRequested();
+            var name = Path.GetFileNameWithoutExtension(file);
+            var id = Known(file, "");
+            if (id != null) id = Known(file, Local(file));
+            found.Add(new(file, name, id));
+        }
+        return found.OrderBy(x => x.Id == null).ThenBy(x => x.Name).ThenBy(x => x.File.Length).ToList();
+    }
+
     public static string Local(string path)
     {
         try
         {
+            if (Path.GetFileName(path).Equals("steam.exe", StringComparison.OrdinalIgnoreCase))
+            {
+                var manifest = SteamManifest(path);
+                return SteamBuild(File.ReadAllText(manifest));
+            }
             var info = FileVersionInfo.GetVersionInfo(path);
+            if (Path.GetFileName(path).Equals("QQ.exe", StringComparison.OrdinalIgnoreCase) &&
+                Regex.IsMatch(info.ProductVersion ?? "", @"^\d+(\.\d+){3}-[a-fA-F0-9]{7,40}$") &&
+                info.ProductVersion!.Split('-')[0] == info.FileVersion) return info.FileVersion!;
             return string.IsNullOrWhiteSpace(info.ProductVersion) ? info.FileVersion ?? "" : info.ProductVersion.Trim();
         }
         catch { return ""; }
     }
+
+    static readonly HttpClient Web = new() { Timeout = TimeSpan.FromSeconds(15) };
+    static string SteamManifest(string file)
+    {
+        var folder = Path.Combine(Path.GetDirectoryName(file)!, "package");
+        if (File.Exists(Path.Combine(folder, "beta"))) throw new InvalidDataException("暂不支持 Steam 测试通道");
+        var win64 = Path.Combine(folder, "steam_client_win64.manifest");
+        return File.Exists(win64) ? win64 : Path.Combine(folder, "steam_client_win32.manifest");
+    }
+
+    public static string SteamBuild(string text)
+    {
+        var match = Regex.Match(text, "^\\s*\"win(?:32|64)\"\\s*\\{\\s*\"version\"\\s*\"([0-9]{9,12})\"");
+        return match.Success ? match.Groups[1].Value : throw new InvalidDataException("Steam 正式版清单无法识别");
+    }
+
+    public static bool CanOffer(string id, string local, string latest) =>
+        !id.StartsWith("Tencent.WeChat", StringComparison.OrdinalIgnoreCase) && Compare(local, latest) < 0;
 
     static long[]? Parts(string version)
     {
@@ -105,7 +160,15 @@ public static class Catalog
 
     public static async Task<(Entry App, string Latest)> Resolve(string file, string? id = null)
     {
-        id ??= Known(file, Local(file));
+        if (id is null or "Tencent.QQ" or "Tencent.QQ.NT")
+            id = Known(file, Local(file)) ?? id;
+        if (id == "Valve.Steam")
+        {
+            var manifest = SteamManifest(file);
+            if (!File.Exists(manifest)) throw new InvalidDataException("找不到 Steam 正式版清单");
+            var url = "https://client-update.akamai.steamstatic.com/" + Path.GetFileNameWithoutExtension(manifest);
+            return (new Entry(file, id, "Steam"), SteamBuild(await Web.GetStringAsync(url)));
+        }
         string? name = id == null ? FileVersionInfo.GetVersionInfo(file).ProductName : null;
         if (id == null && string.IsNullOrWhiteSpace(name)) throw new InvalidDataException("缺少产品名称");
         var output = await Query(id == null ? "--name" : "--id", id ?? name!);
@@ -118,6 +181,8 @@ public static class Catalog
         if (!match.Success || (expected != null && !expected.Equals(match.Groups[2].Value, StringComparison.OrdinalIgnoreCase)))
             throw new InvalidDataException("无法确认软件或版本");
         string label = Regex.Replace(match.Groups[1].Value.Trim(), @"^(Found|已找到)\s*", "");
-        return (new(file, match.Groups[2].Value, label), match.Groups[3].Value);
+        var version = output[match.Groups[3].Index..].Split('\n').Select(x => x.Trim()).FirstOrDefault(x => Parts(x) != null);
+        if (version == null) throw new InvalidDataException("未找到可识别的正式版本");
+        return (new(file, match.Groups[2].Value, label), version);
     }
 }

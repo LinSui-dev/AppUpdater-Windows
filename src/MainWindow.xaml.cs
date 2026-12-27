@@ -38,11 +38,6 @@ public partial class MainWindow : Window
                 bool silent = args.Contains("--startup");
                 if (!silent) window.Open();
                 await window.Scan();
-                if (silent && !window.prefs.Background && !window.IsVisible)
-                {
-                    await Task.Delay(6000);
-                    if (!window.IsVisible && !window.prefs.Background) window.Quit();
-                }
             };
             app.Run();
             handle.Unregister(null);
@@ -85,7 +80,13 @@ public partial class MainWindow : Window
         ColorFor("Soft", "#E6EDF8", "#30384A");
         ColorFor("Muted", "#51627B", "#B9C7DD");
         ColorFor("Accent", "#245DCD", "#3267D2");
-        CurrentTheme.Text = "当前外观 · " + prefs.Theme;
+        foreach (var button in Themes.Children.OfType<Button>())
+        {
+            bool active = (string)button.Content == prefs.Theme;
+            button.SetResourceReference(BackgroundProperty, active ? "Accent" : "Soft");
+            if (active) button.Foreground = Brushes.White;
+            else button.SetResourceReference(ForegroundProperty, "Ink");
+        }
     }
     void Save() { try { prefs.Save(); } catch (Exception e) { MessageBox.Show("保存失败，重启后可能丢失更改。\n" + e.Message); } }
     void Theme(object sender, RoutedEventArgs e) { prefs.Theme = (string)((Button)sender).Content; Paint(); Save(); }
@@ -124,7 +125,8 @@ public partial class MainWindow : Window
     }
     async void Add(object sender, RoutedEventArgs e)
     {
-        if (busy || !Ready()) return;
+        if (busy) return;
+        Ready();
         var picker = new OpenFileDialog { Filter = "应用程序 (*.exe)|*.exe", Title = "选择要管理的软件主程序" };
         if (picker.ShowDialog(this) != true || busy) return;
         var file = picker.FileName;
@@ -135,7 +137,7 @@ public partial class MainWindow : Window
             var (item, latest) = await Catalog.Resolve(file);
             if (prefs.Apps.Any(a => a.Id == item.Id)) { Status.Text = "这款软件已添加"; return; }
             Status.Text = "已取消添加";
-            if (MessageBox.Show(this, $"请确认所选文件对应 {item.Name}（{item.Id}）\n\n{file}\nWinGet 版本 {latest}", "添加软件", MessageBoxButton.YesNo) != MessageBoxResult.Yes) return;
+            if (MessageBox.Show(this, $"请确认所选文件对应 {item.Name}（{item.Id}）\n\n{file}\n发布版本 {latest}", "添加软件", MessageBoxButton.YesNo) != MessageBoxResult.Yes) return;
             prefs.Apps.Add(item);
             Evaluate(item, latest);
             Save(); Render(); Status.Text = "已添加 " + item.Name;
@@ -148,25 +150,44 @@ public partial class MainWindow : Window
     {
         string local = Catalog.Local(item.File).Split('+')[0];
         int? diff = Catalog.Compare(local, latest);
-        if (item.Id == "Valve.Steam" && !local.StartsWith("2.10.")) diff = null;
+        bool offer = Catalog.CanOffer(item.Id, local, latest);
         string label = diff switch { null => "无法比较", < 0 => "可更新", 0 => "已是最新", _ => "本机版本较高" };
-        results[item] = ($"{label}    {(local == "" ? "未知" : local)}    →    {latest}", diff < 0, latest);
+        if (diff < 0 && !offer) label = "公开版较高 · 请以微信内检查为准";
+        if (item.Id == "Valve.Steam") label += " · 客户端构建";
+        results[item] = ($"{label}    {(local == "" ? "未知" : local)}    →    {latest}", offer, latest);
     }
     async void Refresh(object sender, RoutedEventArgs e) => await Scan();
     async Task Scan()
     {
-        if (busy || !Ready()) return;
+        if (busy) return;
+        Ready();
         busy = true; Actions.IsEnabled = false; Status.Text = "正在检查更新…";
         try
         {
             foreach (var item in prefs.Apps.ToArray())
             {
                 if (!File.Exists(item.File)) { results[item] = ("文件不存在，请移除后重新添加", false, ""); continue; }
-                try { var (_, latest) = await Catalog.Resolve(item.File, item.Id); Evaluate(item, latest); }
+                try
+                {
+                    var (resolved, latest) = await Catalog.Resolve(item.File, item.Id);
+                    if (resolved.Id != item.Id)
+                    {
+                        if (prefs.Apps.Any(x => x.Id == resolved.Id))
+                        {
+                            results[item] = ("与已有软件重复，请移除本项", false, "");
+                            continue;
+                        }
+                        results.Remove(item);
+                        prefs.Apps[prefs.Apps.IndexOf(item)] = resolved;
+                        Save();
+                    }
+                    Evaluate(resolved.Id == item.Id ? item : resolved, latest);
+                }
                 catch (Exception e) { results[item] = ("检测失败 · " + e.Message, false, ""); }
             }
             Render();
-            Status.Text = $"WinGet   ·   上次检查 {DateTime.Now:HH:mm}";
+            Status.Text = $"上次检查 {DateTime.Now:HH:mm}";
+            Ready();
             var fresh = prefs.Apps.Where(a => results[a].Update && !prefs.AlreadySent(a.Id, results[a].Latest)).ToList();
             if (prefs.Notify && fresh.Count > 0)
             {

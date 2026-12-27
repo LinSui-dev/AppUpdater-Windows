@@ -43,6 +43,16 @@ class Smoke
             throw new Exception("排序错误");
         Snapshot("list");
         Call("Toggle", w, new RoutedEventArgs()); Snapshot("settings");
+        var themes = (StackPanel)w.FindName("Themes");
+        if (((Button)themes.Children[2]).Background != w.Resources["Accent"]) throw new Exception("主题高亮失败");
+        w.ShowInTaskbar = false; w.Opacity = 0; w.Show();
+        var dialog = new Selection(w, [new Candidate("test.exe", "测试软件", "Example.Test")]);
+        var list = (ListBox)dialog.FindName("List");
+        ((TextBox)dialog.FindName("Filter")).Text = "missing";
+        if (list.Items.Count != 0) throw new Exception("搜索未过滤");
+        ((TextBox)dialog.FindName("Filter")).Text = "test";
+        if (list.Items.Count != 1) throw new Exception("搜索未恢复");
+        dialog.Close();
         w.Close();
         Console.WriteLine("Window smoke passed");
     }

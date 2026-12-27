@@ -17,10 +17,38 @@ var restored = System.Text.Json.JsonSerializer.Deserialize<Preferences>(System.T
 Check(restored.AlreadySent("foo", "2"));
 Check(!restored.AlreadySent("foo", "3"));
 Check(!restored.AlreadySent("bar", "2"));
-Console.WriteLine("12 checks passed");
+Check(!Catalog.CanOffer("Tencent.WeChat.Universal", "4.2.1.57", "4.2.2.13"));
+Check(Catalog.CanOffer("Tencent.QQ.NT", "9.9.18.33800", "9.9.38.55173"));
+Check(Catalog.SteamBuild("\"win64\" { \"version\" \"1782866176\" }") == "1782866176");
+Check(Catalog.Parse("x", "Found Foo [A.B]\nVersion\n----------\n2.0-beta\n1.9", "A.B").Latest == "1.9");
+Console.WriteLine("16 checks passed");
+if (args.Contains("--local"))
+{
+    foreach (var a in Preferences.Load().Apps)
+    {
+        var r = await Catalog.Resolve(a.File, a.Id);
+        var local = Catalog.Local(a.File);
+        Console.WriteLine($"{r.App.Id} {local} -> {r.Latest} offer={Catalog.CanOffer(r.App.Id, local, r.Latest)}");
+    }
+}
 if (args.Contains("--live"))
-    foreach (var file in new[] { "Weixin", "QQ", "wemeetapp", "cloudmusic", "Steam", "Feishu" })
+    foreach (var file in new[] { "Weixin", "QQ", "wemeetapp", "cloudmusic", "Feishu" })
     {
         var result = await Catalog.Resolve(file + ".exe", Catalog.Known(file + ".exe", "10"));
         Console.WriteLine(result);
     }
+
+if (args.Contains("--scan"))
+{
+    var root = args[Array.IndexOf(args, "--scan") + 1];
+    var list = Catalog.Discover(root, default);
+    Console.WriteLine($"Candidates {list.Count}");
+    foreach (var item in list.Where(x => x.Id != null).DistinctBy(x => x.Id))
+    {
+        if (item.Id == "Tencent.TencentMeeting") Console.WriteLine(await Catalog.Resolve(item.File));
+        Console.WriteLine(item.Id);
+    }
+    Check(list.Select(x => x.File).Distinct().Count() == list.Count);
+    Check(list.All(x => !x.Selected));
+    try { Catalog.Discover(root, new System.Threading.CancellationToken(true)); throw new Exception(); } catch (OperationCanceledException) { }
+}

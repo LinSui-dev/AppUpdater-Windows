@@ -32,6 +32,7 @@
    <Button x:Name="Options" DockPanel.Dock="Right" Content="设置" Click="Toggle" VerticalAlignment="Center"/>
    <StackPanel x:Name="Actions" DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
     <Button Content="＋ 添加软件" Click="Add" Background="{DynamicResource Accent}" Foreground="White"/>
+    <Button Content="扫描文件夹" Margin="10,0,0,0" Click="Folder"/>
     <Button Content="刷新" Margin="10,0" Click="Refresh"/>
    </StackPanel>
    <StackPanel>
@@ -54,18 +55,18 @@
    </StackPanel>
   </Grid>
   <StackPanel Grid.Row="1" x:Name="Settings" Visibility="Collapsed">
-   <CheckBox x:Name="Auto" Content="登录 Windows 后静默启动并检查一次" Click="Change"/>
-   <CheckBox x:Name="Back" Content="关闭窗口后留在托盘，每 6 小时检查一次" Click="Change"/>
-   <CheckBox x:Name="Notify" Content="发送 Windows 通知，每个新版本仅提醒一次" Click="Change"/>
+   <CheckBox x:Name="Auto" Content="开机自启动" Click="Change"/>
+   <CheckBox x:Name="Back" Content="后台挂起" Click="Change"/>
+   <CheckBox x:Name="Notify" Content="自动通知" Click="Change"/>
    <TextBlock Text="外观" FontWeight="Bold" Margin="0,26,0,12"/>
-   <StackPanel Orientation="Horizontal">
+   <StackPanel x:Name="Themes" Orientation="Horizontal">
     <Button Content="跟随系统" Click="Theme"/>
     <Button Content="浅色" Click="Theme" Margin="10,0"/>
     <Button Content="深色" Click="Theme"/>
    </StackPanel>
-   <TextBlock x:Name="CurrentTheme" Foreground="{DynamicResource Muted}" Margin="0,12"/>
   </StackPanel>
   <DockPanel Grid.Row="2" Margin="0,14,0,0">
+   <Button x:Name="CancelButton" DockPanel.Dock="Right" Content="停止" Click="CancelScan" Visibility="Collapsed"/>
    <Button x:Name="Install" DockPanel.Dock="Right" Content="安装 WinGet" Click="GetTool" Visibility="Collapsed"/>
    <TextBlock x:Name="Status" VerticalAlignment="Center" Foreground="{DynamicResource Muted}" TextWrapping="Wrap"/>
   </DockPanel>
