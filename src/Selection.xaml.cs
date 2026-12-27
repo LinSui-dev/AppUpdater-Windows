@@ -83,7 +83,8 @@ public partial class MainWindow
             {
                 if (!File.Exists(x.File)) throw new FileNotFoundException("主程序不存在");
                 var (item, version) = await Catalog.Resolve(x.File, null, x.Name);
-                string local = Catalog.Local(x.File);
+                var check = VersionCheck.Read(item, version);
+                string local = check.Local;
                 var duplicate = !seen.Add(item.Id);
                 string status = duplicate ? "重复，已跳过" : "匹配成功";
                 pending.Add(new Candidate(item.File, item.Name, item.Id)
@@ -92,7 +93,7 @@ public partial class MainWindow
                     Latest = version,
                     Enabled = !duplicate,
                     Selected = !duplicate,
-                    Detail = item.Id == Catalog.WeGameId ? $"{status}   ·   本机 {local}   ·   仅支持在客户端检查" : $"{status}   ·   本机 {(local.Length == 0 ? "未知" : local)}   ·   发布 {version}"
+                    Detail = item.Id == Catalog.WeGameId ? $"{status}   ·   本机 {local}   ·   仅支持在客户端检查" : $"{status}   ·   本机 {(local.Length == 0 ? "未知" : local)}   ·   {check.Source} {check.Latest}   ·   {check.Status}"
                 });
             }
             catch (Exception e)

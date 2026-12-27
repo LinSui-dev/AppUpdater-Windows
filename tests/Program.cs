@@ -17,8 +17,8 @@ var restored = System.Text.Json.JsonSerializer.Deserialize<Preferences>(System.T
 Check(restored.AlreadySent("foo", "2"));
 Check(!restored.AlreadySent("foo", "3"));
 Check(!restored.AlreadySent("bar", "2"));
-Check(!Catalog.CanOffer("Tencent.WeChat.Universal", "4.2.1.57", "4.2.2.13"));
-Check(Catalog.CanOffer("Tencent.QQ.NT", "9.9.18.33800", "9.9.38.55173"));
+Check(!VersionCheck.Compare("Tencent.WeChat.Universal", "4.2.1.57", "4.2.2.13", null).Update);
+Check(VersionCheck.Compare("Tencent.QQ.NT", "9.9.18.33800", "9.9.38.55173", null).Review);
 Check(Catalog.SteamBuild("\"win64\" { \"version\" \"1782866176\" }") == "1782866176");
 Check(Catalog.Parse("x", "Found Foo [A.B]\nVersion\n----------\n2.0-beta\n1.9", "A.B").Latest == "1.9");
 Check(Catalog.DisplayName("Tencent.WeChat.Universal", "Weixin") == "微信");
@@ -26,16 +26,24 @@ Check(Catalog.DisplayName("Tencent.TencentMeeting", "Tencent Meeting") == "腾�
 Check(Catalog.DisplayName("ByteDance.Feishu", "Feishu") == "飞书");
 Check(Catalog.Known("obs64.exe", "") == "OBSProject.OBSStudio");
 Check(new[] { "Uninstall", "unins000", "CrashpadHandler", "WeixinUpdate", "ABChelper64", "QtWebEngineProcess" }.All(Catalog.Auxiliary));
-Check(!Catalog.CanOffer(Catalog.WeGameId, "1", "2"));
+Check(!VersionCheck.Compare(Catalog.WeGameId, "1", "2", null).Update);
 Check(!Catalog.IsWeGame(Environment.ProcessPath!));
-Console.WriteLine("23 checks passed");
+Check(VersionCheck.Compare("Alibaba.Quark", "7.6", "7.7", "7.8").Latest == "7.8");
+Check(VersionCheck.Compare("Google.Chrome", "2", "4", "3").Update);
+Check(!VersionCheck.Compare("Google.Chrome", "2", "4", "2").Update);
+Check(!VersionCheck.Compare("Google.Chrome", "2", "4", "1").Update);
+Check(!VersionCheck.Compare("Google.Chrome", "2", "4", "3-beta").Update);
+Check(!VersionCheck.Compare("Tencent.QQ.NT", "1", "2", null).Update);
+Check(!VersionCheck.SameProduct("Chrome", "Google", "Chrome", "Other"));
+Check(!VersionCheck.SameProduct("Chrome", "Google", "Other", "Google"));
+Console.WriteLine("31 checks passed");
 if (args.Contains("--local"))
 {
     foreach (var a in Preferences.Load().Apps)
     {
         var r = await Catalog.Resolve(a.File, a.Id);
         var local = Catalog.Local(a.File);
-        Console.WriteLine($"{r.App.Id} {local} -> {r.Latest} offer={Catalog.CanOffer(r.App.Id, local, r.Latest)}");
+        var check = VersionCheck.Read(r.App, r.Latest); Console.WriteLine($"{r.App.Id} {local} -> {check.Latest} {check.Source} {check.Status} cache={VersionCheck.Staged(r.App)}");
     }
 }
 if (args.Contains("--live"))

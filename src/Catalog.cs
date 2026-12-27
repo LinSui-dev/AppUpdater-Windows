@@ -244,9 +244,6 @@ public static class Catalog
         return match.Success ? match.Groups[1].Value : throw new InvalidDataException("Steam 正式版清单无法识别");
     }
 
-    public static bool CanOffer(string id, string local, string latest) =>
-        id != WeGameId && !id.StartsWith("Tencent.WeChat", StringComparison.OrdinalIgnoreCase) && Compare(local, latest) < 0;
-
     static long[]? Parts(string version)
     {
         if (!Regex.IsMatch(version, @"^[vV]?[0-9]{1,16}(\.[0-9]{1,16}){0,7}(\+[\w.-]+)?$")) return null;

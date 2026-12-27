@@ -17,15 +17,16 @@ class Smoke
         if (w.WindowState != WindowState.Maximized || w.Icon == null) throw new Exception("默认窗口或图标异常");
         var flags = BindingFlags.DeclaredOnly | BindingFlags.Instance | BindingFlags.NonPublic;
         var prefs = (Preferences)typeof(MainWindow).GetField("prefs", flags).GetValue(w);
+        var original = prefs.Apps.ToArray();
         prefs.Apps.Clear();
         prefs.Background = false;
         void Call(string name, params object[] parameters) => typeof(MainWindow).GetMethod(name, flags).Invoke(w, parameters);
-        void Snapshot(string name, Window window = null)
+        void Snapshot(string name, Window window = null, int width = 760, int height = 540)
         {
             var root = (Panel)(window ?? w).Content;
             root.Background = w.Background;
-            root.Measure(new Size(760, 540)); root.Arrange(new Rect(0, 0, 760, 540)); root.UpdateLayout();
-            var bmp = new RenderTargetBitmap(760, 540, 96, 96, PixelFormats.Pbgra32);
+            root.Measure(new Size(width, height)); root.Arrange(new Rect(0, 0, width, height)); root.UpdateLayout();
+            var bmp = new RenderTargetBitmap(width, height, 96, 96, PixelFormats.Pbgra32);
             bmp.Render(root);
             var png = new PngBitmapEncoder();
             png.Frames.Add(BitmapFrame.Create(bmp));
@@ -34,16 +35,31 @@ class Smoke
             png.Save(file);
         }
         prefs.Theme = "浅色"; Call("Paint"); Call("Render"); Snapshot("empty");
-        var a = new Entry(args.Length==1?args[0]:Environment.ProcessPath, Catalog.WeGameId, "WeGame");
+        if (Array.IndexOf(args, "--preview") >= 0)
+        {
+            foreach (var entry in original)
+            {
+                var found = System.Threading.Tasks.Task.Run(() => Catalog.Resolve(entry.File, entry.Id)).GetAwaiter().GetResult();
+                prefs.Apps.Add(found.App);
+                Call("Evaluate", found.App, found.Latest);
+            }
+            Call("Render"); ((TextBlock)w.FindName("Status")).Text = $"上次检查 {DateTime.Now:HH:mm}"; Snapshot("library-light", null, 1440, 990);
+            prefs.Theme = "深色"; Call("Paint"); Snapshot("library-dark", null, 1440, 990);
+            Snapshot("library-narrow", null, 700, 660);
+            w.Close(); return;
+        }
+        var a = new Entry(args.Length == 1 ? args[0] : Environment.ProcessPath, Catalog.WeGameId, "WeGame");
         var b = new Entry(Environment.ProcessPath, "test.two", "示例应用");
-        prefs.Apps.Add(a); prefs.Apps.Add(b);
+        prefs.Apps.Add(b); prefs.Apps.Add(a);
         Call("Evaluate", a, ""); Call("Evaluate", b, "2.0");
         prefs.Theme = "深色"; Call("Paint"); Call("Render");
         var rows = (StackPanel)w.FindName("Rows");
-        if (rows.Children.Count != 3 || ((TextBlock)((StackPanel)((DockPanel)rows.Children[0]).Children[^1]).Children[0]).Text != b.Name)
-            throw new Exception("排序错误");
-        if (args.Length==1 && ((Button)((DockPanel)rows.Children[2]).Children[1]).Content.ToString()!="打开 WeGame")
+        if (rows.Children.Count != 2 || !Equals(((Border)rows.Children[0]).Tag, b)) throw new Exception("排序错误");
+        var manual = (Grid)((Border)rows.Children[1]).Child;
+        if (args.Length == 1 && ((Button)((StackPanel)manual.Children[0]).Children[0]).Content.ToString() != "打开 WeGame")
             throw new Exception("缺少 WeGame 检查入口");
+        Snapshot("wide", null, 1600, 900);
+        if (rows.ActualWidth < 1500) throw new Exception("列表仍有限宽");
         Snapshot("list");
         Call("Toggle", w, new RoutedEventArgs()); Snapshot("settings");
         var themes = (StackPanel)w.FindName("Themes");
