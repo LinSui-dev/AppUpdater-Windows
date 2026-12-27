@@ -61,10 +61,17 @@ class Smoke
         Snapshot("wide", null, 1600, 900);
         if (rows.ActualWidth < 1500) throw new Exception("列表仍有限宽");
         Snapshot("list");
-        Call("Toggle", w, new RoutedEventArgs()); Snapshot("settings");
-        var themes = (StackPanel)w.FindName("Themes");
-        if (((Button)themes.Children[2]).Background != w.Resources["Accent"]) throw new Exception("主题高亮失败");
         w.ShowInTaskbar = false; w.Opacity = 0; w.Show();
+        var trial = new Preferences { Theme = "深色" };
+        int changes = 0;
+        var settings = new SettingsWindow(w, trial, () => changes++) { Opacity = 0 };
+        settings.Show();
+        var themes = (System.Windows.Controls.Primitives.UniformGrid)settings.FindName("Themes");
+        if (((Button)themes.Children[2]).Background != w.Resources["Accent"]) throw new Exception("主题高亮失败");
+        Snapshot("settings", settings, 392, 332);
+        ((Button)themes.Children[1]).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        if (trial.Theme != "浅色" || changes != 1) throw new Exception("主题应用失败");
+        settings.Close();
         var dialog = new Selection(w, [new Candidate("test.exe", "测试软件", "Example.Test")]);
         var list = (ListBox)dialog.FindName("List");
         ((TextBox)dialog.FindName("Filter")).Text = "missing";
@@ -112,7 +119,7 @@ class Smoke
             if (Math.Abs(viewer.VerticalOffset - expected) > 0.1) throw new Exception($"滚动偏移异常 {viewer.VerticalOffset}, 预期 {expected}");
             Console.WriteLine($"Wheel: {viewer.VerticalOffset} / {viewer.ScrollableHeight}");
         }
-        Call("Toggle", w, new RoutedEventArgs());
+
         var many = new System.Collections.Generic.List<Candidate>();
         for (int i = 0; i < 80; i++)
         {
@@ -120,6 +127,24 @@ class Smoke
             many.Add(new Candidate("sample.exe", "软件 " + i, null));
         }
         Call("Render"); w.UpdateLayout(); Wheel(FindScroll(rows.Parent), 24);
+        var body = (ScrollViewer)w.FindName("Body");
+        var offset = body.VerticalOffset;
+        for (int i = 0; i < 2; i++)
+        {
+            bool opened = false;
+            w.Dispatcher.InvokeAsync(() =>
+            {
+                foreach (Window child in w.OwnedWindows)
+                    if (child is SettingsWindow popup)
+                    {
+                        opened = true;
+                        ((Button)popup.FindName("Done")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                        break;
+                    }
+            }, System.Windows.Threading.DispatcherPriority.Loaded);
+            Call("OpenSettings", w, new RoutedEventArgs());
+            if (!opened || !body.IsVisible || Math.Abs(body.VerticalOffset - offset) > 0.1) throw new Exception("弹窗未正确保留列表");
+        }
         var longList = new Selection(w, many) { Opacity = 0, ShowInTaskbar = false };
         longList.Show(); longList.UpdateLayout();
         Wheel(FindScroll((ListBox)longList.FindName("List")), Math.Floor((SystemParameters.WheelScrollLines < 0 ? FindScroll((ListBox)longList.FindName("List")).ViewportHeight : SystemParameters.WheelScrollLines) / 2.0)); longList.Close();

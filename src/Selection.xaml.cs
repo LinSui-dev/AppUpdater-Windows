@@ -93,7 +93,7 @@ public partial class MainWindow
                     Latest = version,
                     Enabled = !duplicate,
                     Selected = !duplicate,
-                    Detail = item.Id == Catalog.WeGameId ? $"{status}   ·   本机 {local}   ·   仅支持在客户端检查" : $"{status}   ·   本机 {(local.Length == 0 ? "未知" : local)}   ·   {check.Source} {check.Latest}   ·   {check.Status}"
+                    Detail = item.Id == Catalog.WeGameId ? $"{status}   ·   本机 {local}   ·   仅支持在客户端检查" : $"{status}   ·   本机 {(local.Length == 0 ? "未知" : local)}   ·   目标 {check.Latest}   ·   {check.Status}"
                 });
             }
             catch (Exception e)

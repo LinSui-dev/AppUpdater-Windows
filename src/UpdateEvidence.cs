@@ -7,26 +7,24 @@ using System.Text.RegularExpressions;
 
 namespace AppUpdater;
 
-public record VersionCheck(string Local, string Latest, string Source, string Status, bool Update = false, bool Review = false, string? Detail = null)
+public record VersionCheck(string Local, string Latest, string Source, string Status, bool Update = false, bool Notify = false, string? Detail = null)
 {
     public static VersionCheck Error(Entry app, string error) => new(Catalog.Local(app.File), "", "—", "检测失败", Detail: error);
 
     public static VersionCheck Compare(string id, string local, string published, string? staged)
     {
-        if (id == Catalog.WeGameId) return new(local, "", "客户端", "手动检查", Review: true);
+        if (id == Catalog.WeGameId) return new(local, "", "客户端", "—", Detail: "WeGame 暂无可比较的客户端发布版本");
         string source = id == "Valve.Steam" ? "Steam 正式清单" : "WinGet";
         if (Catalog.Compare(local, staged ?? "") < 0)
         {
-            string note = string.IsNullOrEmpty(published) ? "本机已有更高版本的文件，请打开客户端确认。" : $"{source} 参考版本 {published}。实际安装状态请以客户端为准。";
-            return new(local, staged!, "客户端缓存", "已有更新包", true, Detail: note);
+            return new(local, staged!, "客户端缓存", "需要更新", Update: true, Notify: true);
         }
         var diff = Catalog.Compare(local, published);
         return diff switch
         {
-            < 0 => new(local, published, source, "待核实", Review: true, Detail: "公开版本较高，尚未确认客户端是否已收到推送。"),
-            0 => new(local, published, source, "版本一致"),
-            > 0 => new(local, published, source, "本机较高"),
-            _ => new(local, published, source, "无法比较", Review: true)
+            < 0 => new(local, published, source, "需要更新", Update: true),
+            0 or > 0 => new(local, published, source, "无需更新"),
+            _ => new(local, published, source, "—", Detail: "版本号无法比较")
         };
     }
 

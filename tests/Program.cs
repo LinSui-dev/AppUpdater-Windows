@@ -17,8 +17,8 @@ var restored = System.Text.Json.JsonSerializer.Deserialize<Preferences>(System.T
 Check(restored.AlreadySent("foo", "2"));
 Check(!restored.AlreadySent("foo", "3"));
 Check(!restored.AlreadySent("bar", "2"));
-Check(!VersionCheck.Compare("Tencent.WeChat.Universal", "4.2.1.57", "4.2.2.13", null).Update);
-Check(VersionCheck.Compare("Tencent.QQ.NT", "9.9.18.33800", "9.9.38.55173", null).Review);
+Check(!VersionCheck.Compare("Tencent.WeChat.Universal", "4.2.1.57", "4.2.2.13", null).Notify);
+Check(VersionCheck.Compare("Tencent.QQ.NT", "9.9.18.33800", "9.9.38.55173", null).Update);
 Check(Catalog.SteamBuild("\"win64\" { \"version\" \"1782866176\" }") == "1782866176");
 Check(Catalog.Parse("x", "Found Foo [A.B]\nVersion\n----------\n2.0-beta\n1.9", "A.B").Latest == "1.9");
 Check(Catalog.DisplayName("Tencent.WeChat.Universal", "Weixin") == "微信");
@@ -30,13 +30,19 @@ Check(!VersionCheck.Compare(Catalog.WeGameId, "1", "2", null).Update);
 Check(!Catalog.IsWeGame(Environment.ProcessPath!));
 Check(VersionCheck.Compare("Alibaba.Quark", "7.6", "7.7", "7.8").Latest == "7.8");
 Check(VersionCheck.Compare("Google.Chrome", "2", "4", "3").Update);
-Check(!VersionCheck.Compare("Google.Chrome", "2", "4", "2").Update);
-Check(!VersionCheck.Compare("Google.Chrome", "2", "4", "1").Update);
-Check(!VersionCheck.Compare("Google.Chrome", "2", "4", "3-beta").Update);
-Check(!VersionCheck.Compare("Tencent.QQ.NT", "1", "2", null).Update);
+Check(!VersionCheck.Compare("Google.Chrome", "2", "4", "2").Notify);
+Check(!VersionCheck.Compare("Google.Chrome", "2", "4", "1").Notify);
+Check(!VersionCheck.Compare("Google.Chrome", "2", "4", "3-beta").Notify);
+Check(!VersionCheck.Compare("Tencent.QQ.NT", "1", "2", null).Notify);
 Check(!VersionCheck.SameProduct("Chrome", "Google", "Chrome", "Other"));
 Check(!VersionCheck.SameProduct("Chrome", "Google", "Other", "Google"));
-Console.WriteLine("31 checks passed");
+Check(VersionCheck.Compare("demo", "2", "3", null).Status == "需要更新");
+Check(VersionCheck.Compare("demo", "2", "2", null).Status == "无需更新");
+Check(VersionCheck.Compare("demo", "3", "2", null).Status == "无需更新");
+Check(VersionCheck.Compare("demo", "2", "", null).Status == "—");
+Check(VersionCheck.Compare("demo", "2", "4", "3").Notify);
+Check(VersionCheck.Compare("demo", "2", "4", "3-beta").Update);
+Console.WriteLine("37 checks passed");
 if (args.Contains("--local"))
 {
     foreach (var a in Preferences.Load().Apps)

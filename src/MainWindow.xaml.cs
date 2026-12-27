@@ -15,7 +15,6 @@ namespace AppUpdater;
 
 public partial class MainWindow : Window
 {
-    const string Run = @"Software\Microsoft\Windows\CurrentVersion\Run";
     readonly Preferences prefs = Preferences.Load();
     readonly Forms.NotifyIcon tray = new() { Text = "软件更新管家" };
     readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromHours(6) };
@@ -57,9 +56,6 @@ public partial class MainWindow : Window
         Body.ScrollChanged += (_, _) => Columns.Margin = new Thickness(16, 0, 16 + (Body.ComputedVerticalScrollBarVisibility == Visibility.Visible ? SystemParameters.VerticalScrollBarWidth : 0), 0);
         prefs.Apps = prefs.Apps.Select(x => x with { Name = Catalog.DisplayName(x.Id, x.Name) }).ToList();
         Paint();
-        Back.IsChecked = prefs.Background;
-        Notify.IsChecked = prefs.Notify;
-        Auto.IsChecked = Registry.CurrentUser.OpenSubKey(Run)?.GetValue("AppUpdater") != null;
         using (var stream = Application.GetResourceStream(new Uri("/AppUpdater;component/Assets/AppUpdater.ico", UriKind.Relative)).Stream)
             tray.Icon = new System.Drawing.Icon(stream, 16, 16);
         tray.ContextMenuStrip = new Forms.ContextMenuStrip();
@@ -99,42 +95,23 @@ public partial class MainWindow : Window
         ColorFor("Paper", "#F3F6FB", "#11151D");
         ColorFor("Surface", "#FFFFFF", "#1A202B");
         ColorFor("ReadyInk", "#087052", "#61E2BC");
-        ColorFor("ReviewInk", "#955305", "#FFC778");
+        ColorFor("ErrorInk", "#955305", "#FFC778");
         ColorFor("Rule", "#E5EAF2", "#2D3542");
         ColorFor("Ink", "#172237", "#F4F6FF");
         ColorFor("Soft", "#E6EDF8", "#30384A");
         ColorFor("Muted", "#51627B", "#B9C7DD");
         ColorFor("Accent", "#245DCD", "#3267D2");
-        foreach (var button in Themes.Children.OfType<Button>())
-        {
-            bool active = (string)button.Content == prefs.Theme;
-            button.SetResourceReference(BackgroundProperty, active ? "Accent" : "Soft");
-            if (active) button.Foreground = Brushes.White;
-            else button.SetResourceReference(ForegroundProperty, "Ink");
-        }
     }
     void Save() { try { prefs.Save(); } catch (Exception e) { MessageBox.Show("保存失败，重启后可能丢失更改。\n" + e.Message); } }
-    void Theme(object sender, RoutedEventArgs e) { prefs.Theme = (string)((Button)sender).Content; Paint(); Save(); }
-    void Change(object sender, RoutedEventArgs e)
+    void OpenSettings(object sender, RoutedEventArgs e)
     {
-        if (sender == Auto) try
-            {
-                using var key = Registry.CurrentUser.CreateSubKey(Run);
-                if (Auto.IsChecked == true) key.SetValue("AppUpdater", $"\"{Environment.ProcessPath}\" --startup");
-                else key.DeleteValue("AppUpdater", false);
-            }
-            catch (Exception ex) { Auto.IsChecked = !Auto.IsChecked; MessageBox.Show(ex.Message); }
-        timer.IsEnabled = prefs.Background = Back.IsChecked == true;
-        prefs.Notify = Notify.IsChecked == true;
-        Save();
-    }
-    void Toggle(object sender, RoutedEventArgs e)
-    {
-        bool settings = Settings.Visibility != Visibility.Visible;
-        Settings.Visibility = settings ? Visibility.Visible : Visibility.Collapsed;
-        Library.Visibility = Actions.Visibility = Summary.Visibility = settings ? Visibility.Collapsed : Visibility.Visible;
-        TitleText.Text = settings ? "设置" : "我的软件";
-        Options.Content = settings ? "返回" : "设置";
+        var dialog = new SettingsWindow(this, prefs, () =>
+        {
+            timer.IsEnabled = prefs.Background;
+            Paint();
+            Save();
+        });
+        dialog.ShowDialog();
     }
     void GetTool(object sender, RoutedEventArgs e)
     {
@@ -205,7 +182,7 @@ public partial class MainWindow : Window
             Render();
             Status.Text = $"上次检查 {DateTime.Now:HH:mm}";
             Ready();
-            var fresh = prefs.Apps.Where(a => results.TryGetValue(a, out var result) && result.Update && !prefs.AlreadySent(a.Id, result.Latest)).ToList();
+            var fresh = prefs.Apps.Where(a => results.TryGetValue(a, out var result) && result.Notify && !prefs.AlreadySent(a.Id, result.Latest)).ToList();
             if (prefs.Notify && fresh.Count > 0)
             {
                 tray.ShowBalloonTip(5000, $"{fresh.Count} 款软件已有更新包", string.Join("、", fresh.Select(a => a.Name).Take(4)), Forms.ToolTipIcon.Info);
@@ -221,7 +198,7 @@ public partial class MainWindow : Window
     static void Layout(Grid grid)
     {
         grid.ColumnDefinitions.Clear();
-        foreach (double size in new[] { 2.1, 1.35, 1.35, 1.28, 1.2 })
+        foreach (double size in new[] { 2.1, 1.35, 1.35, 1.2 })
             grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(size, GridUnitType.Star) });
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(178) });
     }
@@ -250,19 +227,18 @@ public partial class MainWindow : Window
     {
         Rows.Children.Clear();
         Empty.Visibility = prefs.Apps.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-        Summary.Text = $"已管理 {prefs.Apps.Count} 款    ·    已有更新包 {results.Values.Count(v => v.Update)}    ·    待核实 {results.Values.Count(v => v.Review)}";
+        Summary.Text = $"已管理 {prefs.Apps.Count} 款    ·    需要更新 {results.Values.Count(v => v.Update)} 款";
         HeaderBar.Visibility = compact || prefs.Apps.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
         Columns.Children.Clear();
         Layout(Columns);
-        string[] titles = ["软件", "本机版本", "检测版本", "版本来源", "检查结果", "操作"];
+        string[] titles = ["软件", "本机版本", "目标版本", "是否需要更新", "操作"];
         for (int i = 0; i < titles.Length; i++)
         {
             var t = Cell(titles[i], "Muted", true);
-            if (i == 5) t.HorizontalAlignment = HorizontalAlignment.Right;
+            if (i == 4) t.HorizontalAlignment = HorizontalAlignment.Right;
             Place(Columns, i, t);
         }
-        foreach (var app in prefs.Apps.OrderByDescending(a => results.GetValueOrDefault(a)?.Update == true)
-            .ThenByDescending(a => results.GetValueOrDefault(a)?.Review == true))
+        foreach (var app in prefs.Apps.OrderByDescending(a => results.GetValueOrDefault(a)?.Update == true))
         {
             var state = results.GetValueOrDefault(app) ?? new VersionCheck("", "", "", "等待检查");
             var border = new Border { BorderThickness = new Thickness(0, 0, 0, 1), Padding = new Thickness(16, 0, 16, 0), Tag = app };
@@ -280,7 +256,7 @@ public partial class MainWindow : Window
             else Layout(grid);
 
             var actions = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center };
-            Place(grid, compact ? 1 : 5, actions);
+            Place(grid, compact ? 1 : 4, actions);
             Button Action(string label, RoutedEventHandler handler)
             {
                 var button = new Button { Content = label, Margin = new Thickness(6, 0, 0, 0), Padding = new Thickness(11, 6, 11, 6) };
@@ -291,7 +267,7 @@ public partial class MainWindow : Window
             bool manual = app.Id == Catalog.WeGameId;
             if (File.Exists(app.File))
             {
-                var open = Action(manual ? "打开 WeGame" : state.Update ? "去更新" : state.Review ? "打开核实" : "打开", (_, _) =>
+                var open = Action(manual ? "打开 WeGame" : state.Update ? "去更新" : "打开", (_, _) =>
                 {
                     try
                     {
@@ -321,12 +297,12 @@ public partial class MainWindow : Window
             var info = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
             var name = Cell(app.Name, "Ink", true); name.FontSize = 13; info.Children.Add(name);
             title.Children.Add(info); Place(grid, 0, title);
-            string ink = state.Update ? "ReadyInk" : state.Review || state.Status == "检测失败" ? "ReviewInk" : "Muted";
+            string ink = state.Update ? "ReadyInk" : state.Status == "检测失败" ? "ErrorInk" : "Muted";
             var status = Cell(state.Status, ink, true);
             status.ToolTip = state.Detail;
             if (compact)
             {
-                var line = Cell($"本机 {state.Local}    {state.Source} {state.Latest}", "Muted");
+                var line = Cell($"本机 {state.Local}    目标 {(string.IsNullOrEmpty(state.Latest) ? "—" : state.Latest)}", "Muted");
                 line.TextWrapping = TextWrapping.Wrap; line.Margin = new Thickness(0, 2, 4, 0);
                 info.Children.Add(line); info.Children.Add(status);
             }
@@ -335,7 +311,7 @@ public partial class MainWindow : Window
                 Place(grid, 1, Cell(state.Local));
                 var target = Cell(state.Latest, state.Update ? "ReadyInk" : "Ink", state.Update);
                 target.ToolTip = state.Detail;
-                Place(grid, 2, target); Place(grid, 3, Cell(state.Source, "Muted")); Place(grid, 4, status);
+                Place(grid, 2, target); Place(grid, 3, status);
             }
             if (state.Detail != null) border.ToolTip = state.Detail;
         }

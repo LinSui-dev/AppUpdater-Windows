@@ -1,5 +1,5 @@
 <Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
-  <Package Name="AppUpdater" Manufacturer="LinSui-dev" Version="0.2.3"
+  <Package Name="AppUpdater" Manufacturer="LinSui-dev" Version="1.0.0"
            UpgradeCode="F5102BB4-09D4-4079-8C8F-B32543A9AD33" Scope="perUser">
     <MajorUpgrade DowngradeErrorMessage="A newer version is already installed." />
     <Icon Id="AppIcon.ico" SourceFile="src\Assets\AppUpdater.ico"/>
